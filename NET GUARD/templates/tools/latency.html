@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+
+{% block title %}Latency Visualizer — NETGUARD{% endblock %}
+
+{% block body %}
+  <header class="page-header">
+    <a class="back" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+    <h1>Latency Visualizer</h1>
+  </header>
+
+  <main class="tool">
+    <section class="placeholder">
+      <div class="placeholder-title">Current Latency</div>
+      <div class="placeholder-box">
+        {% if network_info and network_info.metrics %}
+        <div class="latency-display {{ network_info.metrics.speed_rating }}">
+          <div class="latency-value">{{ "%.1f"|format(network_info.metrics.latency|float) }}ms</div>
+          <div class="latency-rating">{{ network_info.metrics.speed_rating|title }}</div>
+          <div class="latency-detail">
+            Packet Loss: {{ "%.1f"|format(network_info.metrics.packet_loss|float) }}% •
+            Jitter: {{ "%.1f"|format(network_info.metrics.jitter|float) }}ms
+          </div>
+        </div>
+        {% else %}
+        <div>Measuring latency...</div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="placeholder">
+      <div class="placeholder-title">Chart</div>
+      <div class="placeholder-box">
+        <canvas id="latencyChart" width="800" height="300" aria-label="Live latency chart"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><a href="{{ url_for('dashboard') }}">Dashboard</a></footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(async function() {
+    async function updateMetrics() {
+        try {
+            const data = await fetchWithRetry('/latest');
+            if (data.network_info && data.network_info.metrics) {
+                const metrics = data.network_info.metrics;
+                const latencyDisplay = document.querySelector('.latency-display');
+                if (latencyDisplay) {
+                    latencyDisplay.className = `latency-display ${metrics.speed_rating || 'poor'}`;
+                    latencyDisplay.innerHTML = `
+                        <div class="latency-value">${metrics.latency.toFixed(1)}ms</div>
+                        <div class="latency-rating">${(metrics.speed_rating || '').charAt(0).toUpperCase() + (metrics.speed_rating || '').slice(1)}</div>
+                        <div class="latency-detail">
+                            Packet Loss: ${metrics.packet_loss.toFixed(1)}% •
+                            Jitter: ${metrics.jitter.toFixed(1)}ms
+                        </div>
+                    `;
+                }
+            }
+        } catch (error) {
+            console.error('Failed to fetch metrics:', error);
+            handleNetworkError();
+        }
+    }
+
+  // Live chart setup using Chart.js
+  // Load Chart.js dynamically
+  function loadChartJs() {
+    return new Promise((resolve, reject) => {
+      if (window.Chart) return resolve(window.Chart);
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.3.0/dist/chart.umd.min.js';
+      s.onload = () => resolve(window.Chart);
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  const MAX_POINTS = 60; // keep last 60 samples (~2 minutes at 2s interval)
+  let labels = [];
+  let latencyPoints = [];
+  let jitterPoints = [];
+  let latencyChart = null;
+
+  async function initChart() {
+    try {
+      await loadChartJs();
+      const ctx = document.getElementById('latencyChart').getContext('2d');
+      latencyChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'Latency (ms)',
+              data: latencyPoints,
+              borderColor: 'rgba(75, 192, 192, 1)',
+              backgroundColor: 'rgba(75, 192, 192, 0.2)',
+              tension: 0.25,
+              yAxisID: 'y'
+            },
+            {
+              label: 'Jitter (ms)',
+              data: jitterPoints,
+              borderColor: 'rgba(255, 159, 64, 1)',
+              backgroundColor: 'rgba(255, 159, 64, 0.15)',
+              tension: 0.25,
+              yAxisID: 'y'
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            x: {
+              display: true,
+              title: { display: false }
+            },
+            y: {
+              display: true,
+              title: { display: true, text: 'Milliseconds (ms)' },
+              suggestedMin: 0
+            }
+          },
+          plugins: {
+            legend: { position: 'top' }
+          }
+        }
+      });
+    } catch (e) {
+      console.error('Failed to load Chart.js:', e);
+    }
+  }
+
+  function pushPoint(latency, jitter) {
+    const label = new Date().toLocaleTimeString();
+    labels.push(label);
+    latencyPoints.push(latency == null ? null : +latency);
+    jitterPoints.push(jitter == null ? null : +jitter);
+
+    if (labels.length > MAX_POINTS) {
+      labels.shift();
+      latencyPoints.shift();
+      jitterPoints.shift();
+    }
+
+    if (latencyChart) latencyChart.update('none');
+  }
+
+  // Initialize chart and start live updates
+  initChart().then(() => {
+    // prime chart with current metric if available
+    (async function prime() {
+      try {
+        const initial = await fetchWithRetry('/latest');
+        const m = initial.metrics || (initial.network_info && initial.network_info.metrics) || {};
+        pushPoint(m.latency != null ? m.latency : null, m.jitter != null ? m.jitter : null);
+      } catch (e) { /* ignore */ }
+    })();
+  });
+
+  // Update initially and every 2 seconds
+  updateMetrics();
+  setInterval(async () => {
+    await updateMetrics();
+    // after updateMetrics, push latest point to chart
+    try {
+      const latest = await fetchWithRetry('/latest');
+      const m = latest.metrics || (latest.network_info && latest.network_info.metrics) || {};
+      // If network disconnected, push nulls to show gap
+      if (latest.network_info && (latest.network_info.status === 'disconnected' || latest.network_info.status === 'error')) {
+        pushPoint(null, null);
+      } else {
+        pushPoint(m.latency != null ? m.latency : null, m.jitter != null ? m.jitter : null);
+      }
+    } catch (e) {
+      // On fetch error, push nulls
+      pushPoint(null, null);
+    }
+  }, 2000);
+})();
+</script>
+{% endblock %}

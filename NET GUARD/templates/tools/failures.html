@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+
+{% block title %}Failure Detection — NETGUARD{% endblock %}
+
+{% block body %}
+<header class="page-header">
+  <a class="back" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+  <h1>Failure Detection</h1>
+</header>
+
+<main class="tool">
+  <div class="network-status">
+    <div class="metric">
+      <div class="label">Safety Score</div>
+      <div class="value" id="safety-score">--</div>
+    </div>
+    <div class="metric">
+      <div class="label">Network Status</div>
+      <div class="value" id="network-status">--</div>
+    </div>
+    <div class="metric">
+      <div class="label">Risk Level</div>
+      <div class="value" id="risk-level">--</div>
+    </div>
+    <div class="metric">
+      <div class="label">Recommendation</div>
+      <div class="value" id="recommendation">--</div>
+    </div>
+  </div>
+
+  <section class="placeholder">
+    <div class="placeholder-title">Current Analysis</div>
+    <div class="placeholder-box">
+      <div id="safety-analysis" class="safety-status">
+        <div class="score-section">
+          <div id="score-ring" class="score-ring">
+            <span id="score-value" class="score-value">--</span>
+            <span class="score-label">Safety<br>Score</span>
+          </div>
+        </div>
+        <div id="analysis-details"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="placeholder">
+    <div class="placeholder-title">Risk Factors</div>
+    <div class="placeholder-box">
+      <div id="risk-factors" class="status-grid">
+        Loading risk factors...
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div>Updates automatically every 5 seconds</div>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(async function() {
+    function getStatusClass(value, type) {
+        if (type === 'latency') {
+            return value < 100 ? 'excellent' : 
+                   value < 200 ? 'good' :
+                   value < 300 ? 'fair' : 'poor';
+        }
+        if (type === 'packet_loss') {
+            return value < 0.1 ? 'excellent' :
+                   value < 1 ? 'good' :
+                   value < 2 ? 'fair' : 'poor';
+        }
+        if (type === 'jitter') {
+            return value < 10 ? 'excellent' :
+                   value < 20 ? 'good' :
+                   value < 30 ? 'fair' : 'poor';
+        }
+        return 'poor';
+    }
+
+    async function updateFailureDetection() {
+        try {
+            const data = await fetchWithRetry('/latest');
+            const metrics = data.metrics || {};
+            const safety = data.safety || {};
+            
+            // Update Safety Score
+            const safetyScore = document.getElementById('safety-score');
+            const score = safety.score || 0;
+            safetyScore.className = `value ${score >= 80 ? 'excellent' : 
+                                          score >= 60 ? 'good' :
+                                          score >= 40 ? 'fair' : 'poor'}`;
+            safetyScore.textContent = `${score}/100`;
+
+            // Update Network Status
+            const networkStatus = document.getElementById('network-status');
+            networkStatus.className = `value ${safety.applicability || 'poor'}`;
+            networkStatus.textContent = safety.applicability === 'allowed' ? 'Safe' : 
+                                      safety.applicability === 'caution' ? 'Caution' : 'At Risk';
+
+            // Update Risk Level
+            const riskLevel = document.getElementById('risk-level');
+            const failureRisk = data.failure_risk;
+            riskLevel.className = `value ${failureRisk ? 'poor' : 'excellent'}`;
+            riskLevel.textContent = failureRisk ? 'High' : 'Low';
+
+            // Update Recommendation
+            const recommendation = document.getElementById('recommendation');
+            recommendation.className = `value ${safety.applicability || 'poor'}`;
+            recommendation.textContent = safety.applicability === 'allowed' ? 'Proceed' : 
+                                      safety.applicability === 'caution' ? 'Use Caution' : 'Avoid Use';
+
+            // Update Score Ring
+            const scoreRing = document.getElementById('score-ring');
+            scoreRing.className = `score-ring ${score >= 80 ? 'safe' : 
+                                             score >= 60 ? 'warning' : 'danger'}`;
+            document.getElementById('score-value').textContent = score;
+
+            // Update Analysis Details
+            const analysisDetails = document.getElementById('analysis-details');
+            analysisDetails.innerHTML = `
+                <div class="safety-message">${safety.applicability_message || 'Analyzing...'}</div>
+                <div class="safety-detail">${safety.message || ''}</div>
+            `;
+
+            // Update Risk Factors
+            const riskFactors = document.getElementById('risk-factors');
+            riskFactors.innerHTML = `
+                <div class="status-item ${getStatusClass(metrics.latency, 'latency')}">
+                    <strong>Response Time</strong>
+                    ${metrics.latency ? metrics.latency.toFixed(1) + 'ms' : '--'}
+                    <small>${metrics.latency < 100 ? 'Good' : metrics.latency < 200 ? 'Warning' : 'Critical'}</small>
+                </div>
+                <div class="status-item ${getStatusClass(metrics.packet_loss, 'packet_loss')}">
+                    <strong>Signal Quality</strong>
+                    ${metrics.packet_loss ? metrics.packet_loss.toFixed(1) + '%' : '--'}
+                    <small>${metrics.packet_loss < 0.1 ? 'Good' : metrics.packet_loss < 1 ? 'Warning' : 'Critical'}</small>
+                </div>
+                <div class="status-item ${getStatusClass(metrics.jitter, 'jitter')}">
+                    <strong>Connection Stability</strong>
+                    ${metrics.jitter ? metrics.jitter.toFixed(1) + 'ms' : '--'}
+                    <small>${metrics.jitter < 10 ? 'Good' : metrics.jitter < 20 ? 'Warning' : 'Critical'}</small>
+                </div>
+                <div class="status-item ${safety.applicability === 'allowed' ? 'good' : 
+                                      safety.applicability === 'caution' ? 'fair' : 'poor'}">
+                    <strong>Overall Safety</strong>
+                    ${safety.applicability === 'allowed' ? 'Safe for Use' : 
+                     safety.applicability === 'caution' ? 'Use with Caution' : 'Not Recommended'}
+                    <small>${safety.applicability_message || 'Analyzing...'}</small>
+                </div>
+            `;
+
+        } catch (error) {
+            console.error('Error updating failure detection:', error);
+            handleNetworkError();
+        }
+    }
+
+    // Update initially and every 5 seconds
+    updateFailureDetection();
+    setInterval(updateFailureDetection, 5000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+
+{% block title %}NETGUARD – Network Monitor{% endblock %}
+
+{% block body %}
+<main class="content">
+  <div class="network-status">
+    <div class="metric">
+  <div class="label">Network Status</div>
+  <div class="value" id="network-status" aria-live="polite">Checking...</div>
+    </div>
+    <div class="metric">
+      <div class="label">Response Time</div>
+      <div class="value" id="latency">--</div>
+    </div>
+    <div class="metric">
+      <div class="label">Signal Quality</div>
+      <div class="value" id="packet-loss">--</div>
+    </div>
+    <div class="metric">
+      <div class="label">Connection Stability</div>
+      <div class="value" id="jitter">--</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <a href="{{ url_for('traffic_monitor') }}" class="card card-blue">
+      <div class="card-icon">📊</div>
+      <div class="card-title">Traffic Monitor</div>
+    </a>
+    <a href="{{ url_for('failure_monitor') }}" class="card card-red">
+      <div class="card-icon">🚫</div>
+      <div class="card-title">Failure Detection</div>
+    </a>
+    <a href="{{ url_for('endpoint_status') }}" class="card card-green">
+      <div class="card-icon">🎯</div>
+      <div class="card-title">Endpoint Status</div>
+    </a>
+    <a href="{{ url_for('latency_analysis') }}" class="card card-orange">
+      <div class="card-icon">⚡</div>
+      <div class="card-title">Connection Performance</div>
+    </a>
+    <a href="{{ url_for('network_alerts') }}" class="card card-purple">
+      <div class="card-icon">🔔</div>
+      <div class="card-title">Network Alerts</div>
+    </a>
+    <a href="{{ url_for('wifi_compare') }}" class="card card-blue">
+      <div class="card-icon">📶</div>
+      <div class="card-title">Wi‑Fi Compare</div>
+    </a>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div>Updates automatically every 5 seconds</div>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(async function() {
+    async function updateMetrics() {
+        try {
+            const data = await fetchWithRetry('/latest');
+            
+      // Check network connection status from the payload
+      const netInfo = data.network_info || {};
+      if (netInfo.status === 'disconnected' || netInfo.status === 'error') {
+        document.querySelectorAll('.metric .value').forEach(el => {
+          el.className = 'value disconnected';
+          el.textContent = 'No Connection';
+        });
+        return;
+      }
+
+      const metrics = data.metrics || netInfo.metrics || {};
+      const status = data.safety || {};
+            
+            // Update Network Status
+            const networkStatus = document.getElementById('network-status');
+            if (!metrics || !status) {
+                networkStatus.className = 'value disconnected';
+                networkStatus.textContent = 'Disconnected';
+            } else {
+                networkStatus.className = `value ${status.applicability || 'poor'}`;
+                networkStatus.textContent = status.applicability === 'allowed' ? 'Good' : 
+                                         status.applicability === 'caution' ? 'Fair' : 'Poor';
+            }
+
+            // Update Latency
+            const latency = document.getElementById('latency');
+            if (metrics.latency != null) {
+                latency.className = `value ${metrics.latency < 100 ? 'excellent' : 
+                                         metrics.latency < 200 ? 'good' :
+                                         metrics.latency < 300 ? 'fair' : 'poor'}`;
+                latency.textContent = `${metrics.latency.toFixed(1)} ms`;
+            }
+
+            // Update Packet Loss
+            const packetLoss = document.getElementById('packet-loss');
+            if (metrics.packet_loss != null) {
+                packetLoss.className = `value ${metrics.packet_loss < 0.1 ? 'excellent' :
+                                            metrics.packet_loss < 1 ? 'good' :
+                                            metrics.packet_loss < 2 ? 'fair' : 'poor'}`;
+                packetLoss.textContent = `${metrics.packet_loss.toFixed(1)}%`;
+            }
+
+            // Update Jitter
+            const jitter = document.getElementById('jitter');
+            if (metrics.jitter != null) {
+                jitter.className = `value ${metrics.jitter < 10 ? 'excellent' :
+                                        metrics.jitter < 20 ? 'good' :
+                                        metrics.jitter < 30 ? 'fair' : 'poor'}`;
+                jitter.textContent = `${metrics.jitter.toFixed(1)} ms`;
+            }
+        } catch (error) {
+            console.error('Error updating metrics:', error);
+            handleNetworkError();
+        }
+    }
+
+  // Update initially and every 5 seconds for a stable dashboard
+  updateMetrics();
+  setInterval(updateMetrics, 5000);
+})();
+</script>
+{% endblock %}

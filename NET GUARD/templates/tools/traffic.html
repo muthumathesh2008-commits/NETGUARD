@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}Live Traffic Monitor — NETGUARD{% endblock %}
+
+{% block body %}
+<header class="page-header">
+  <a class="back" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+  <h1>Live Traffic Monitor</h1>
+</header>
+
+<main class="tool">
+    <div class="network-status">
+        <div class="metric">
+            <div class="label">Network Status</div>
+            <div class="value" id="status">Loading...</div>
+        </div>
+        <div class="metric">
+            <div class="label">Response Time</div>
+            <div class="value" id="latency">--</div>
+        </div>
+        <div class="metric">
+            <div class="label">Signal Quality</div>
+            <div class="value" id="packet-loss">--</div>
+        </div>
+        <div class="metric">
+            <div class="label">Connection Stability</div>
+            <div class="value" id="jitter">--</div>
+        </div>
+    </div>
+
+    <section class="placeholder">
+        <div class="placeholder-title">Live Traffic</div>
+        <div id="traffic-chart" class="placeholder-box">
+            <div id="traffic-stats">Monitoring network traffic...</div>
+        </div>
+    </section>
+</main>
+
+<footer class="site-footer">
+    <div>Updates automatically every 5 seconds</div>
+</footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(async function() {
+    async function updateMetrics() {
+        try {
+            const data = await fetchWithRetry('/latest');
+            const metrics = data.metrics || {};
+            const status = data.safety || {};
+            
+            // Update Network Status
+            const statusEl = document.getElementById('status');
+            statusEl.className = `value ${status.applicability || 'poor'}`;
+            statusEl.textContent = status.applicability === 'allowed' ? 'Good' : 
+                                 status.applicability === 'caution' ? 'Fair' : 'Poor';
+
+            // Update Latency
+            const latency = document.getElementById('latency');
+            if (metrics.latency != null) {
+                latency.className = `value ${metrics.latency < 100 ? 'excellent' : 
+                                       metrics.latency < 200 ? 'good' :
+                                       metrics.latency < 300 ? 'fair' : 'poor'}`;
+                latency.textContent = `${metrics.latency.toFixed(1)} ms`;
+            }
+
+            // Update Packet Loss
+            const packetLoss = document.getElementById('packet-loss');
+            if (metrics.packet_loss != null) {
+                packetLoss.className = `value ${metrics.packet_loss < 0.1 ? 'excellent' :
+                                            metrics.packet_loss < 1 ? 'good' :
+                                            metrics.packet_loss < 2 ? 'fair' : 'poor'}`;
+                packetLoss.textContent = `${metrics.packet_loss.toFixed(1)}%`;
+            }
+
+            // Update Jitter
+            const jitter = document.getElementById('jitter');
+            if (metrics.jitter != null) {
+                jitter.className = `value ${metrics.jitter < 10 ? 'excellent' :
+                                        metrics.jitter < 20 ? 'good' :
+                                        metrics.jitter < 30 ? 'fair' : 'poor'}`;
+                jitter.textContent = `${metrics.jitter.toFixed(1)} ms`;
+            }
+
+            // Update Traffic Stats
+            const trafficStats = document.getElementById('traffic-stats');
+            trafficStats.innerHTML = `
+                <div class="status-grid">
+                    <div class="status-item ${metrics.latency < 100 ? 'good' : metrics.latency < 200 ? 'fair' : 'poor'}">
+                        <strong>Current Load:</strong> ${metrics.latency < 100 ? 'Normal' : metrics.latency < 200 ? 'Moderate' : 'High'}
+                    </div>
+                    <div class="status-item">
+                        <strong>Network Health:</strong> ${status.applicability === 'allowed' ? 'Optimal' : status.applicability === 'caution' ? 'Degraded' : 'Poor'}
+                    </div>
+                    <div class="status-item">
+                        <strong>Safety Score:</strong> ${status.score || 0}/100
+                    </div>
+                    <div class="status-item">
+                        <strong>Recommendation:</strong> ${status.applicability_message || 'Checking...'}
+                    </div>
+                </div>
+            `;
+        } catch (error) {
+            console.error('Error updating traffic metrics:', error);
+            handleNetworkError();
+        }
+    }
+
+    // Update initially and every 5 seconds
+    updateMetrics();
+    setInterval(updateMetrics, 5000);
+})();
+</script>
+{% endblock %}

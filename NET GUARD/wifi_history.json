@@ -1,0 +1,57 @@
+[
+  {
+    "timestamp": "2025-11-04T20:55:59.501793",
+    "ssid": null,
+    "metrics": {
+      "connected": true,
+      "latency": 44.8,
+      "jitter": 2.7748873851023217,
+      "packet_loss": 0.0,
+      "speed_rating": "good"
+    }
+  },
+  {
+    "timestamp": "2025-11-04T22:10:37.983970",
+    "ssid": "unknown",
+    "metrics": {
+      "connected": true,
+      "latency": 72.0,
+      "jitter": 0.6666666666666666,
+      "packet_loss": 0.0,
+      "speed_rating": "fair"
+    }
+  },
+  {
+    "timestamp": "2025-11-04T22:13:01.262008",
+    "ssid": "unknown",
+    "metrics": {
+      "connected": true,
+      "latency": 8.5,
+      "jitter": 1.378404875209022,
+      "packet_loss": 40.0,
+      "speed_rating": "poor"
+    }
+  },
+  {
+    "timestamp": "2025-11-04T22:14:58.323107",
+    "ssid": "unknown",
+    "metrics": {
+      "connected": true,
+      "latency": 25.7,
+      "jitter": 1.1595018087284057,
+      "packet_loss": 0.0,
+      "speed_rating": "excellent"
+    }
+  },
+  {
+    "timestamp": "2025-11-04T23:33:24.973984",
+    "ssid": "unknown",
+    "metrics": {
+      "connected": true,
+      "latency": 71.6,
+      "jitter": 5.460972644339305,
+      "packet_loss": 0.0,
+      "speed_rating": "fair"
+    }
+  }
+]

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+
+{% block title %}Alert & Logs Viewer — NETGUARD{% endblock %}
+
+{% block body %}
+  <header class="page-header">
+    <a class="back" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+    <h1>Alert & Logs Viewer</h1>
+  </header>
+
+  <main class="tool">
+    <section class="placeholder">
+      <div class="placeholder-title">Network Status</div>
+      <div class="placeholder-box">
+        {% if network_info %}
+        <div class="alert {{ network_info.metrics.speed_rating if network_info.metrics else 'warn' }}">
+          {{ network_info.message }}
+        </div>
+        {% else %}
+        <div class="alert warn">Checking network status...</div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="placeholder">
+      <div class="placeholder-title">Recent Events</div>
+      <div class="placeholder-box">
+        {% if safety %}
+        <div class="log-entry {{ safety.applicability }}">
+          Safety Score: {{ safety.score }} — {{ safety.message }}
+        </div>
+        {% endif %}
+        {% if network_info and network_info.metrics %}
+        <div class="log-entry {{ network_info.metrics.speed_rating }}">
+          Latency: {{ "%.1f"|format(network_info.metrics.latency|float) }}ms, 
+          Loss: {{ "%.1f"|format(network_info.metrics.packet_loss|float) }}%, 
+          Jitter: {{ "%.1f"|format(network_info.metrics.jitter|float) }}ms
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><a href="{{ url_for('dashboard') }}">Dashboard</a></footer>
+
+  <script>
+    async function updateMetrics() {
+      try {
+        const response = await fetch('/latest');
+        const data = await response.json();
+        if (data.network_info || data.safety) {
+          location.reload();  // Refresh to update Jinja template (for demo)
+        }
+      } catch (e) {
+        console.error('Failed to fetch metrics:', e);
+      }
+    }
+    setInterval(updateMetrics, 5000);
+  </script>
+{% endblock %}

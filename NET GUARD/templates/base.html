@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}NETGUARD{% endblock %}</title>
+    <meta name="description" content="NETGUARD — real-time network monitoring, endpoint health and safety scoring for transaction-sensitive operations.">
+    <meta name="theme-color" content="#1976d2">
+    <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    {% block head %}{% endblock %}
+</head>
+<body>
+        <!-- Primary site header / navigation (single source of truth) -->
+        <header class="site-header site-nav" role="banner">
+            <div class="container nav-inner">
+                <a class="brand" href="{{ url_for('home') }}">NETGUARD</a>
+                <button class="nav-toggle" aria-controls="main-nav" aria-expanded="false" aria-label="Toggle navigation">☰</button>
+                <nav id="main-nav" class="main-nav" role="navigation" aria-label="Main">
+                    <a href="{{ url_for('home') }}">Home</a>
+                    <a href="{{ url_for('dashboard') }}">Dashboard</a>
+                    <a href="{{ url_for('endpoint_status') }}">Endpoints</a>
+                    <a href="{{ url_for('network_alerts') }}">Alerts</a>
+                </nav>
+            </div>
+        </header>
+
+        {% block body %}{% endblock %}
+    
+    <!-- Core utility functions -->
+    <script>
+        // Network error handler
+        function handleNetworkError() {
+            console.log('Network connection lost. Retrying...');
+        }
+
+        // Fetch with automatic retries
+        async function fetchWithRetry(url, retries = 3) {
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, 1000));
+                }
+            }
+        }
+
+        // Mobile nav toggle
+        (function() {
+            const btn = document.querySelector('.nav-toggle');
+            const nav = document.getElementById('main-nav');
+            if (!btn || !nav) return;
+            btn.addEventListener('click', () => {
+                const expanded = btn.getAttribute('aria-expanded') === 'true';
+                btn.setAttribute('aria-expanded', String(!expanded));
+                nav.classList.toggle('open');
+            });
+        })();
+    </script>
+
+    {% block scripts %}
+    <!-- Page-specific scripts will be injected here -->
+    {% endblock %}
+</body>
+</html>

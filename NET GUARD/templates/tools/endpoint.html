@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+
+{% block title %}Endpoint Health Checker — NETGUARD{% endblock %}
+
+{% block body %}
+  <header class="page-header">
+    <a class="back" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+    <h1>Endpoint Health Checker</h1>
+  </header>
+
+  <main class="tool">
+    <section class="placeholder">
+      <div class="placeholder-title">Connection Status</div>
+      <div class="placeholder-box">
+        {% if network_info %}
+        <div class="endpoint-row">
+          <strong>Internet Connection</strong>
+          <span class="status {{ 'good' if network_info.status == 'connected' else 'bad' }}">
+            {{ network_info.status|title }}
+          </span>
+        </div>
+        <div class="endpoint-row">
+          <strong>Network Quality</strong>
+          <span class="status {{ network_info.metrics.speed_rating if network_info.metrics else 'warn' }}">
+            {{ network_info.metrics.speed_rating|title if network_info.metrics else 'Unknown' }}
+          </span>
+        </div>
+        {% else %}
+        <div>Checking endpoints...</div>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="placeholder">
+      <div class="placeholder-title">Endpoints</div>
+      <div class="placeholder-box">
+        <div id="last-checked" class="last-checked">Last checked: —</div>
+        <div id="endpoints-status">
+        {% if endpoints %}
+          {% for endpoint, health in endpoints.items() %}
+          <div class="endpoint-row">
+            <strong>{{ endpoint }}</strong> — 
+            <span class="status {{ 'good' if health.status == 'healthy' else 'warn' if health.status == 'slow' else 'bad' }}">
+              {{ health.short_label }}
+              {% if health.response_time is not none %}
+                ({{ '%.1f'|format(health.response_time) }}ms)
+              {% endif %}
+            </span>
+          </div>
+          {% endfor %}
+        {% else %}
+          <div>Loading endpoint status...</div>
+        {% endif %}
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><a href="{{ url_for('dashboard') }}">Dashboard</a></footer>
+
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    async function updateEndpoints() {
+      try {
+        const response = await fetch('/api/endpoints/health');
+        const data = await response.json();
+        // new API shape: { last_checked: '...', endpoints: { '/api/pay': {...}, ... } }
+        const endpoints = data.endpoints || {};
+        const container = document.getElementById('endpoints-status');
+
+        container.innerHTML = Object.entries(endpoints)
+          .map(([endpoint, health]) => `
+            <div class="endpoint-row">
+              <strong>${endpoint}</strong> — 
+              <span class="status ${health.status === 'healthy' ? 'good' : health.status === 'slow' ? 'warn' : 'bad'}">
+                ${health.message || (health.status === 'healthy' ? 'Healthy' : health.status === 'slow' ? 'Slow' : 'Error')}
+                ${health.status !== 'error' && typeof health.response_time === 'number' ? ` (${(health.response_time * 1000).toFixed(1)}ms)` : ''}
+              </span>
+            </div>
+          `)
+          .join('');
+
+        // update last-checked timestamp from API if available
+        const ts = document.getElementById('last-checked');
+        if (ts) {
+          if (data.last_checked) {
+            try {
+              const d = new Date(data.last_checked);
+              ts.textContent = 'Last checked: ' + (isNaN(d.getTime()) ? data.last_checked : d.toLocaleString());
+            } catch (e) {
+              ts.textContent = 'Last checked: ' + data.last_checked;
+            }
+          } else {
+            ts.textContent = 'Last checked: ' + new Date().toLocaleString();
+          }
+        }
+      } catch (e) {
+        console.error('Failed to fetch endpoint status:', e);
+      }
+    }
+
+    // Update network metrics
+    async function updateMetrics() {
+      try {
+        const response = await fetch('/latest');
+        const data = await response.json();
+        // Update connection status display
+        const networkInfo = data.network_info || {};
+        updateConnectionStatus(networkInfo);
+      } catch (e) {
+        console.error('Failed to fetch metrics:', e);
+      }
+    }
+
+    function updateConnectionStatus(networkInfo) {
+      const rows = document.querySelectorAll('.endpoint-row');
+      rows.forEach(row => {
+        const statusSpan = row.querySelector('.status');
+        if (row.textContent.includes('Internet Connection')) {
+          statusSpan.className = `status ${networkInfo.status === 'connected' ? 'good' : 'bad'}`;
+          statusSpan.textContent = networkInfo.status ? networkInfo.status.charAt(0).toUpperCase() + networkInfo.status.slice(1) : 'Unknown';
+        } else if (row.textContent.includes('Network Quality')) {
+          const quality = networkInfo.metrics?.speed_rating || 'unknown';
+          statusSpan.className = `status ${quality}`;
+          statusSpan.textContent = quality.charAt(0).toUpperCase() + quality.slice(1);
+        }
+      });
+    }
+
+    // Update both metrics and endpoints every 5 seconds
+    updateEndpoints();
+    updateMetrics();
+    setInterval(() => {
+      updateEndpoints();
+      updateMetrics();
+    }, 5000);
+  </script>
+{% endblock %}

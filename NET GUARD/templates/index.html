@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+
+{% block title %}NETGUARD — Home{% endblock %}
+
+{% block body %}
+<main class="home-content">
+  <section class="hero">
+    <div class="hero-inner">
+      <h1 class="hero-title">NETGUARD</h1>
+      <p class="hero-subtitle">Real-time network monitoring and transaction-safety insights. NETGUARD helps you visualise connection health, latency and whether the network is suitable for sensitive operations.</p>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="{{ url_for('dashboard') }}">Go to Dashboard</a>
+        <a class="btn btn-secondary" href="#about">Learn more</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="about" class="brief">
+    <div class="container">
+      <h2>About this project</h2>
+      <p>This application aggregates live network metrics and produces a simple safety score to indicate whether the connection is suitable for critical transactions. Use the dashboard to view live metrics, alerts, and analysis tools.</p>
+    </div>
+  </section>
+
+  <section class="feature-grid">
+    <div class="container">
+      <div class="grid">
+        <div class="feature-card">
+          <div class="card-icon">
+            <img src="{{ url_for('static', filename='icons/metrics.svg') }}" alt="Metrics icon">
+          </div>
+          <h3>Real-time metrics</h3>
+          <p>Continuous latency, jitter and packet-loss monitoring with an easy safety score.</p>
+        </div>
+        <div class="feature-card">
+          <div class="card-icon">
+            <img src="{{ url_for('static', filename='icons/endpoint.svg') }}" alt="Endpoint icon">
+          </div>
+          <h3>Endpoint health</h3>
+          <p>Per-endpoint status (Healthy / Slow / Error) to guide transaction routing.</p>
+        </div>
+        <div class="feature-card">
+          <div class="card-icon">
+            <img src="{{ url_for('static', filename='icons/alert.svg') }}" alt="Alert icon">
+          </div>
+          <h3>Alerts & reporting</h3>
+          <p>Actionable alerts and a historical view for troubleshooting incidents.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+{% endblock %}

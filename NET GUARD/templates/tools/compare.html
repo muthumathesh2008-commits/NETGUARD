@@ -1,0 +1,361 @@
+{% extends "base.html" %}
+
+{% block title %}Wi‑Fi Compare — NETGUARD{% endblock %}
+
+{% block body %}
+<header class="page-header">
+  <a class="back" href="{{ url_for('dashboard') }}">← Back to Dashboard</a>
+  <div>
+    <h1>Wi‑Fi Compare</h1>
+    <div class="last-checked">Save one Wi‑Fi as a baseline. Then connect another and press Compare Now to see which is better.</div>
+  </div>
+</header>
+
+<main class="tool">
+  <section class="placeholder">
+    <div class="placeholder-title">Quick Result</div>
+    <div class="placeholder-box" id="compare-box">
+      Loading comparison...
+    </div>
+  </section>
+
+  <section class="placeholder">
+    <div class="placeholder-title">Actions</div>
+    <div class="placeholder-box">
+      <button id="save-btn" class="btn btn-primary">Save as Baseline</button>
+      <button id="refresh-btn" class="btn btn-secondary">Compare Now</button>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer"><a href="{{ url_for('dashboard') }}">Dashboard</a></footer>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function showFriendlyMessage(box, title, message) {
+  box.innerHTML = `<div><strong>${title}</strong></div><div style="margin-top:6px">${message}</div>`;
+}
+
+async function loadComparison() {
+  const box = document.getElementById('compare-box');
+  try {
+    const res = await fetch('/api/wifi/compare');
+    const data = await res.json();
+
+    if (data.status === 'only_one') {
+      showFriendlyMessage(box, 'No previous baseline', `We saved your current Wi‑Fi as the baseline. Connect a different Wi‑Fi and press "Compare Now" to see the difference.`);
+      return;
+    }
+
+    if (data.status !== 'ok') {
+      showFriendlyMessage(box, 'Unable to compare', 'There was a problem comparing networks. Make sure you are connected to Wi‑Fi.');
+      return;
+    }
+
+    const prev = data.previous || {};
+    const curr = data.current || {};
+    const comp = data.comparison || {};
+
+    // Friendly verdicts
+    const verdict = data.verdict || 'No result';
+    let verdictText = '';
+    if (verdict.includes('No internet')) {
+      verdictText = 'No internet connection detected. Please connect to Wi‑Fi to compare.';
+    } else if (verdict.includes('worse')) {
+      verdictText = 'Warning — your current Wi‑Fi is slower or less reliable than the baseline. Avoid important tasks here.';
+    } else if (verdict.includes('Slight')) {
+      verdictText = 'Slight degradation compared to the baseline.';
+    } else {
+      verdictText = 'Good news — your current Wi‑Fi is similar or better than the baseline.';
+    }
+
+    box.innerHTML = `
+      <div class="wifi-comparison">
+        <div class="network-cards">
+          <div class="network-card baseline-card">
+            <div class="card-icon">📍</div>
+            <div class="card-content">
+              <div class="card-title">Baseline Network</div>
+              <div class="card-network">${prev.ssid || 'Unknown'}</div>
+              <div class="card-timestamp">${formatTimestamp(prev.timestamp) || 'Not yet saved'}</div>
+            </div>
+          </div>
+          <div class="network-card current-card">
+            <div class="card-icon">📱</div>
+            <div class="card-content">
+              <div class="card-title">Current Network</div>
+              <div class="card-network">${curr.network_info?.ssid || curr.network_info?.status || 'Unknown'}</div>
+              <div class="card-timestamp">Now</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="metrics-container">
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-icon">⚡</span>
+              <span class="metric-name">Latency</span>
+            </div>
+            <div class="metric-values">
+              <div class="metric-row">
+                <span class="label">Baseline:</span>
+                <span class="value">${comp.latency.previous ?? '--'} ms</span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Current:</span>
+                <span class="value">${comp.latency.current ?? '--'} ms</span>
+              </div>
+              ${renderDiffBadge(comp.latency.diff, 'ms')}
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-icon">🎯</span>
+              <span class="metric-name">Packet Loss</span>
+            </div>
+            <div class="metric-values">
+              <div class="metric-row">
+                <span class="label">Baseline:</span>
+                <span class="value">${comp.packet_loss.previous ?? '--'}%</span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Current:</span>
+                <span class="value">${comp.packet_loss.current ?? '--'}%</span>
+              </div>
+              ${renderDiffBadge(comp.packet_loss.diff, '%')}
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-header">
+              <span class="metric-icon">📊</span>
+              <span class="metric-name">Jitter</span>
+            </div>
+            <div class="metric-values">
+              <div class="metric-row">
+                <span class="label">Baseline:</span>
+                <span class="value">${comp.jitter.previous ?? '--'} ms</span>
+              </div>
+              <div class="metric-row">
+                <span class="label">Current:</span>
+                <span class="value">${comp.jitter.current ?? '--'} ms</span>
+              </div>
+              ${renderDiffBadge(comp.jitter.diff, 'ms')}
+            </div>
+          </div>
+        </div>
+
+        <div class="verdict-card">
+          <div class="verdict-header">
+            <span class="verdict-icon">📊</span>
+            <span class="verdict-title">Analysis</span>
+          </div>
+          <div class="verdict-content">${verdictText}</div>
+        </div>
+      </div>
+      <style>
+        .wifi-comparison {
+          padding: 20px;
+          background: #fff;
+          border-radius: 12px;
+          box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        /* Network Cards */
+        .network-cards {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 20px;
+          margin-bottom: 24px;
+        }
+        
+        .network-card {
+          display: flex;
+          align-items: flex-start;
+          padding: 16px;
+          background: #f8f9fa;
+          border-radius: 10px;
+          border: 1px solid #e9ecef;
+        }
+        
+        .card-icon {
+          font-size: 24px;
+          margin-right: 12px;
+        }
+        
+        .card-content {
+          flex: 1;
+        }
+        
+        .card-title {
+          font-size: 0.9em;
+          color: #6c757d;
+          margin-bottom: 4px;
+        }
+        
+        .card-network {
+          font-weight: 600;
+          color: #2c3e50;
+          margin-bottom: 2px;
+        }
+        
+        .card-timestamp {
+          font-size: 0.8em;
+          color: #adb5bd;
+        }
+        
+        /* Metrics */
+        .metrics-container {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+          gap: 20px;
+          margin-bottom: 24px;
+        }
+        
+        .metric-card {
+          background: #fff;
+          border-radius: 10px;
+          padding: 16px;
+          border: 1px solid #e9ecef;
+        }
+        
+        .metric-header {
+          display: flex;
+          align-items: center;
+          margin-bottom: 16px;
+          padding-bottom: 8px;
+          border-bottom: 2px solid #e9ecef;
+        }
+        
+        .metric-icon {
+          font-size: 20px;
+          margin-right: 8px;
+        }
+        
+        .metric-name {
+          font-weight: 600;
+          color: #2c3e50;
+        }
+        
+        .metric-values {
+          display: grid;
+          gap: 8px;
+        }
+        
+        .metric-row {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+        }
+        
+        .metric-row .label {
+          color: #6c757d;
+        }
+        
+        .metric-row .value {
+          font-weight: 500;
+          color: #2c3e50;
+        }
+        
+        .diff-badge {
+          display: inline-flex;
+          align-items: center;
+          padding: 4px 8px;
+          border-radius: 6px;
+          font-weight: 500;
+          font-size: 0.9em;
+          margin-top: 8px;
+        }
+        
+        .diff-badge.better {
+          background: #d4edda;
+          color: #155724;
+        }
+        
+        .diff-badge.worse {
+          background: #f8d7da;
+          color: #721c24;
+        }
+        
+        /* Verdict Card */
+        .verdict-card {
+          background: #f8f9fa;
+          border-radius: 10px;
+          padding: 16px;
+          border: 1px solid #e9ecef;
+        }
+        
+        .verdict-header {
+          display: flex;
+          align-items: center;
+          margin-bottom: 12px;
+        }
+        
+        .verdict-icon {
+          font-size: 20px;
+          margin-right: 8px;
+        }
+        
+        .verdict-title {
+          font-weight: 600;
+          color: #2c3e50;
+        }
+        
+        .verdict-content {
+          color: #495057;
+          line-height: 1.5;
+        }
+      </style>`;
+  } catch (e) {
+    showFriendlyMessage(box, 'Failed to load', 'Try again or check your internet connection.');
+  }
+}
+
+function formatTimestamp(timestamp) {
+  if (!timestamp) return null;
+  try {
+    const date = new Date(timestamp);
+    return date.toLocaleString();
+  } catch (e) {
+    return timestamp;
+  }
+}
+
+function renderDiffBadge(diff, unit) {
+  if (diff == null) return '';
+  const isImprovement = diff < 0;
+  const absValue = Math.abs(diff);
+  return `
+    <div class="diff-badge ${isImprovement ? 'better' : 'worse'}">
+      ${isImprovement ? '↓' : '↑'} ${absValue.toFixed(1)}${unit}
+      (${isImprovement ? 'Better' : 'Worse'})
+    </div>
+  `;
+}
+
+document.getElementById('save-btn').addEventListener('click', async () => {
+  try {
+    const res = await fetch('/api/wifi/save', { 
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({})
+    });
+    const data = await res.json();
+    alert('✅ Network baseline saved successfully');
+    loadComparison();
+  } catch (e) { alert('❌ Failed to save baseline'); }
+});
+
+document.getElementById('refresh-btn').addEventListener('click', loadComparison);
+
+// Initial load
+loadComparison();
+
+// Auto refresh every 5 seconds
+setInterval(loadComparison, 5000);
+</script>
+{% endblock %}
